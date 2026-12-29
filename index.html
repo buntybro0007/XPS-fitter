@@ -1,0 +1,83 @@
+<!doctype html><html><head><meta charset="utf-8"><title>XPS Peak Fitter</title>
+<meta name="claude:search" content="An XPS peak fitting tool. Upload binding energy and counts files, choose the element, and get fitted graphs, peak tables and Excel data. Also called an XPS curve fitting calculator.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{--bg:#f6f7f9;--card:#fff;--ink:#17202a;--line:#d5dae1;--acc:#1f5fbf;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#11151a;--card:#1a2028;--ink:#e8ecf1;--line:#333d49;--acc:#7fb0ff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#11151a;--card:#1a2028;--ink:#e8ecf1;--line:#333d49;--acc:#7fb0ff;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+button{border-color:var(--acc);color:var(--acc);cursor:pointer;margin:4px 6px 4px 0}label{display:inline-block;margin:4px 12px 4px 0}
+canvas{width:100%;background:#fff;border-radius:6px}.wide{overflow-x:auto}td,th{border-bottom:1px solid var(--line);padding:4px 10px;text-align:right;white-space:nowrap}textarea{width:100%;box-sizing:border-box;height:120px}</style></head><body><main>
+<h1>XPS Peak Fitter</h1><p>Al Kα data. Upload high-resolution files with two columns first: binding energy (eV) and counts. Files are processed in your browser and are not uploaded anywhere. Visits and fit clicks are counted using a random browser ID.</p>
+<div class="card"><input type="file" id="files" multiple accept=".xy,.txt,.csv"> <label>Charge correction to subtract (eV) <input id="shift" type="number" step="0.1" value="0" style="width:80px"></label></div>
+<div id="list"></div><p><small>Fits are a starting point: check every graph. Table energies are approximate; verify with NIST. Multiplet spectra and overlapping peaks need custom models.</small></p></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><script>
+const DB={};"Li 1s 54.7 0;Be 1s 111.5 0;B 1s 188 0;C 1s 284.8 0;N 1s 398 0;O 1s 531 0;F 1s 685 0;Na 1s 1071.8 0;Mg 2p 49.8 .28;Al 2p 72.9 .41;Si 2p 99.4 .61;P 2p 130 .87;S 2p 164 1.18;Cl 2p 199 1.6;K 2p 294.4 2.8;Ca 2p 346 3.5;Sc 2p 398.6 4.9;Ti 2p 454 6.1;V 2p 512 7.6;Cr 2p 574.2 9.3;Mn 2p 638.7 11.2;Fe 2p 706.8 13.1;Co 2p 778.2 15;Ni 2p 852.6 17.3;Cu 2p 932.6 19.8;Zn 2p 1021.8 23.1;Ga 2p 1116.7 26.9;Ge 3d 29.3 .58;As 3d 41.6 .69;Se 3d 55.5 .86;Br 3d 69 1.05;Rb 3d 111.5 1.5;Sr 3d 134 1.8;Y 3d 156 2.05;Zr 3d 178.8 2.4;Nb 3d 202.3 2.72;Mo 3d 228 3.15;Ru 3d 280 4.17;Rh 3d 307.2 4.74;Pd 3d 335.2 5.26;Ag 3d 368.2 6;Cd 3d 405 6.74;In 3d 443.9 7.54;Sn 3d 485 8.41;Sb 3d 528.2 9.34;Te 3d 573 10.39;I 3d 619 11.5;Cs 3d 726 14;Ba 3d 780.5 15.3;La 3d 836 16.8;Ce 3d 884 18.6;Pr 3d 932 20.4;Nd 3d 981 22.6;Sm 3d 1081 27;Eu 3d 1126 30;Gd 3d 1187 32;Tb 4d 146 0;Dy 4d 153 0;Ho 4d 160 0;Er 4d 167 0;Tm 4d 175 0;Yb 4d 182 0;Lu 4f 7.3 1.46;Hf 4f 14.4 1.66;Ta 4f 21.8 1.91;W 4f 31.4 2.17;Re 4f 40.5 2.43;Os 4f 50.7 2.72;Ir 4f 60.9 2.98;Pt 4f 71.1 3.33;Au 4f 84 3.67;Hg 4f 99.9 4.05;Tl 4f 117.7 4.45;Pb 4f 136.9 4.86;Bi 4f 157 5.31;Th 4f 333 9.3;U 4f 377.4 10.9".split(';').forEach(s=>{const p=s.trim().split(' ');DB[p[0]]={lv:p[1],ref:+p[2],so:+p[3]}});
+function parse(t){return t.split(/\r?\n/).map(l=>l.trim().split(/[\s,;]+/).slice(0,2).map(Number)).filter(r=>r.length==2&&r.every(Number.isFinite)).sort((a,b)=>a[0]-b[0])}
+const trap=(y,x)=>y.reduce((s,v,i)=>i?s+(v+y[i-1])*(x[i]-x[i-1])/2:0,0);
+function shirley(x,y){const m=a=>a.reduce((s,v)=>s+v,0)/a.length,lo=m(y.slice(0,5)),hi=m(y.slice(-5));let b=y.map(()=>lo);
+for(let k=0;k<40;k++){let c=0;const q=y.map((v,i)=>{if(i)c+=(Math.max(v-b[i],0)+Math.max(y[i-1]-b[i-1],0))*(x[i]-x[i-1])/2;return c});b=q.map(v=>lo+(hi-lo)*v/(c||1))}return b}
+function shape(e,c,w,eta,a){const u=(e-c)/(2*w/(1+Math.exp(-a*(e-c))));return eta/(1+4*u*u)+(1-eta)*Math.exp(-4*Math.LN2*u*u)}
+function peak(x,A,c,w,eta,a){let n=0;for(let i=0;i<=1600;i++)n+=shape(c-40+i*.05,c,w,eta,a)*.05;return x.map(e=>A*shape(e,c,w,eta,a)/n)}
+function solve(M,v){const n=v.length;M=M.map((r,i)=>[...r,v[i]]);for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(M[r][i])>Math.abs(M[p][i]))p=r;[M[i],M[p]]=[M[p],M[i]];for(let r=i+1;r<n;r++){const f=M[r][i]/M[i][i];for(let j=i;j<=n;j++)M[r][j]-=f*M[i][j]}}const s=Array(n);for(let i=n-1;i>=0;i--){let t=M[i][n];for(let j=i+1;j<n;j++)t-=M[i][j]*s[j];s[i]=t/M[i][i]}return s}
+function lm(res,p,lo,hi){const cl=q=>q.map((v,i)=>Math.min(hi[i],Math.max(lo[i],v))),ss=r=>r.reduce((s,v)=>s+v*v,0);p=cl(p);let r=res(p),cost=ss(r),mu=.01;
+for(let it=0;it<80;it++){const J=p.map((v,i)=>{let h=1e-4*Math.max(Math.abs(v),1);if(v+h>hi[i])h=-h;const q=p.slice();q[i]+=h;return res(q).map((t,k)=>(t-r[k])/h)});
+const H=J.map(a=>J.map(b=>a.reduce((s,v,k)=>s+v*b[k],0))),g=J.map(a=>-a.reduce((s,v,k)=>s+v*r[k],0));let ok=false;
+while(!ok&&mu<1e8){const d=solve(H.map((row,i)=>row.map((v,j)=>i==j?v*(1+mu)+mu*1e-6:v)),g),q=cl(p.map((v,i)=>v+d[i])),rq=res(q),c=ss(rq);
+if(c<cost){ok=true;const small=(cost-c)<1e-6*cost;p=q;r=rq;cost=c;mu/=4;if(small)return p}else mu*=6}if(!ok)break}return p}
+function fit(rows,el,k,metal,shift){const d=DB[el],xs=rows.map(r=>r[0]-shift);
+if(xs[xs.length-1]-xs[0]>100)throw Error('This is a survey scan. Use a high-resolution region.');
+const keep=xs.map((e,i)=>[e,rows[i][1]]).filter(r=>r[0]>=d.ref-8&&r[0]<=d.ref+d.so+10),x=keep.map(r=>r[0]),y=keep.map(r=>r[1]);
+if(x.length<30)throw Error('The file does not cover '+el+' '+d.lv+' near '+d.ref+' eV.');
+const bg=shirley(x,y),net=y.map((v,i)=>v-bg[i]),ratio=d.so?{p:.5,d:2/3,f:.75}[d.lv[1]]:0;
+let start=d.ref,best=-Infinity;x.forEach((e,i)=>{if(e>=d.ref-2&&e<=d.ref+8&&net[i]>best){best=net[i];start=e}});
+const top=Math.max(...net,1)*4;let p=[],lo=[],hi=[];
+for(let i=0;i<k;i++){p.push(top/2,start+i*1.8,1.5,.3,metal?.2:0);lo.push(0,d.ref-3,.4,0,0);hi.push(top*20,d.ref+10,6,1,metal?1.5:0)}
+if(ratio){const big=d.so>1.5;p.push(big?1.1:1,d.so);lo.push(big?.8:1,big?d.so-.4:d.so);hi.push(big?2:1,big?d.so+.4:d.so)}
+const names={p:['3/2','1/2'],d:['5/2','3/2'],f:['7/2','5/2']}[d.lv[1]];
+const build=q=>{const out=[];for(let i=0;i<k;i++){const[A,c,w,eta,a]=q.slice(5*i,5*i+5);const add=(t,A,c,w)=>out.push({name:el+' '+d.lv+t+' #'+(i+1),A,c,w,eta,a,y:peak(x,A,c,w,eta,a)});
+add(ratio?names[0]:'',A,c,w);if(ratio)add(names[1],A*ratio,c+q[q.length-1],w*q[q.length-2])}return out};
+const res=q=>{const cs=build(q);return x.map((e,i)=>(net[i]-cs.reduce((s,c)=>s+c.y[i],0))/Math.sqrt(Math.max(y[i],1)))};
+const comps=build(lm(res,p,lo,hi)),total=x.map((e,i)=>comps.reduce((s,c)=>s+c.y[i],0)),area=comps.reduce((s,c)=>s+c.A,0);
+comps.forEach(c=>{const g=Array.from({length:4001},(_,i)=>c.c-20+i*.01),v=peak(g,c.A,c.c,c.w,c.eta,c.a),m=Math.max(...v),h=g.filter((_,i)=>v[i]>=m/2);c.pos=g[v.indexOf(m)];c.fwhm=h[h.length-1]-h[0];c.height=m;c.pct=100*c.A/area});
+const R=100*net.reduce((s,v,i)=>s+Math.abs(v-total[i]),0)/net.reduce((s,v)=>s+Math.max(v,0),0);
+return{x,y,bg,total,comps,R,el,lv:d.lv,shift}}
+
+const COUNTER_URL='https://script.google.com/macros/s/AKfycbyLHXr-GQbFwSw3wrSviEVv4vuGllD2-k0vxjmA-XUsPkrc6pXbN_tTDIm6VBCAOeWi_w/exec';
+function count(event){try{if(!COUNTER_URL.startsWith('https://'))return;let id;try{id=localStorage.getItem('xpsId');if(!id){id=Math.random().toString(36).slice(2,12);localStorage.setItem('xpsId',id)}}catch(e){id='anon'}
+fetch(COUNTER_URL+'?user='+id+'&event='+event,{mode:'no-cors'}).catch(()=>{})}catch(e){}}
+count('visit');
+let dl=null;dl={save:async({filename,data})=>{const u=URL.createObjectURL(data),a=Object.assign(document.createElement('a'),{href:u,download:filename});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}};
+const ready=Promise.resolve();
+const h=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const COL=['#4c78a8','#f58518','#54a24b','#e45756','#b279a2','#9d755d','#eeca3b','#72b7b2'];
+function draw(cv,r,title){cv.width=1400;cv.height=900;const g=cv.getContext('2d'),{x,y,bg}=r;g.fillStyle='#fff';g.fillRect(0,0,1400,900);
+const a=x[0],b=x[x.length-1],mn=Math.min(...y,...bg),mx=Math.max(...y),X=e=>110+(b-e)/(b-a)*1250,Y=v=>660-(v-mn)/(mx-mn)*590;
+const line=(v,c,f=Y)=>{g.strokeStyle=c;g.lineWidth=2.5;g.beginPath();x.forEach((e,i)=>g[i?'lineTo':'moveTo'](X(e),f(v[i])));g.stroke()};
+r.comps.forEach((c,j)=>{g.fillStyle=COL[j%8]+'66';g.beginPath();x.forEach((e,i)=>g.lineTo(X(e),Y(bg[i]+c.y[i])));for(let i=x.length-1;i>=0;i--)g.lineTo(X(x[i]),Y(bg[i]));g.fill()});
+line(bg,'#777');line(bg.map((v,i)=>v+r.total[i]),'#d00');g.fillStyle='#000';y.forEach((v,i)=>g.fillRect(X(x[i])-2,Y(v)-2,4,4));
+const res=y.map((v,i)=>(v-bg[i]-r.total[i])/Math.sqrt(Math.max(v,1))),m=Math.max(...res.map(Math.abs),1);line(res,'#246',v=>770-v/m*60);
+g.strokeStyle='#000';g.strokeRect(110,50,1250,630);g.strokeRect(110,700,1250,140);g.fillStyle='#000';g.font='22px sans-serif';g.textAlign='center';g.fillText(title,700,32);g.fillText('Binding energy (eV)',735,892);
+for(let i=0;i<=6;i++){const e=a+(b-a)*i/6;g.fillText(e.toFixed(1),X(e),866)}g.textAlign='right';for(let i=0;i<=4;i++){const v=mn+(mx-mn)*i/4;g.fillText(v.toFixed(0),102,Y(v)+7)}g.fillText('resid.',102,776);
+r.comps.forEach((c,j)=>{g.fillStyle=COL[j%8];g.fillRect(1100,66+j*28,20,16);g.fillStyle='#000';g.textAlign='left';g.fillText(c.name,1128,82+j*28)})}
+const HEAD=['Peak','Position (eV)','FWHM (eV)','Height','Area','Area %','Lorentzian %','Gaussian %','Asymmetry'];
+const table=r=>r.comps.map(c=>[c.name,+c.pos.toFixed(2),+c.fwhm.toFixed(2),Math.round(c.height),Math.round(c.A),+c.pct.toFixed(1),+(100*c.eta).toFixed(0),+(100-100*c.eta).toFixed(0),+c.a.toFixed(2)]);
+const data=r=>[['BE (eV)','Raw','Background','Fit','Residual',...r.comps.map(c=>c.name+' + background')],...r.x.map((e,i)=>[e,r.y[i],r.bg[i],r.bg[i]+r.total[i],r.y[i]-r.bg[i]-r.total[i],...r.comps.map(c=>r.bg[i]+c.y[i])])];
+async function save(filename,d,msg){try{await dl.save({filename,data:d});msg.textContent=''}catch(e){msg.textContent='Not saved. Try again, or use the copy box.'}}
+async function show(out,r,base){await ready;out.textContent='';const cv=h('canvas');draw(cv,r,base+'  '+r.el+' '+r.lv+'  (residual '+r.R.toFixed(1)+' %)');
+const t=h('table');[HEAD,...table(r)].forEach((row,i)=>t.append(h('tr',{},...row.map(v=>h(i?'td':'th',{textContent:v})))));
+out.append(cv,h('div',{className:'wide'},t));const msg=h('p');
+if(dl){out.append(h('button',{textContent:'Save Excel',onclick:()=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([HEAD,...table(r),['Fit residual %',r.R],['Shift subtracted (eV)',r.shift]]),'Parameters');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data(r)),'Data');save(base+'_'+r.el+'_fit.xlsx',new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})]),msg)}}),
+h('button',{textContent:'Save graph',onclick:()=>cv.toBlob(b=>save(base+'_'+r.el+'_fit.png',b,msg))}))}
+const box=h('textarea',{readOnly:true,value:[HEAD,...table(r),[],...data(r)].map(a=>a.join('\t')).join('\n')});
+out.append(h('details',{},h('summary',{textContent:'Copy data (paste into Excel or Origin)'}),box),msg)}
+document.getElementById('files').onchange=async ev=>{const list=document.getElementById('list');list.textContent='';
+for(const f of ev.target.files){const rows=parse(await f.text()),base=f.name.replace(/\.[^.]+$/,'');
+const el=h('select',{},h('option',{value:'',textContent:'choose'}),...Object.keys(DB).map(k=>h('option',{value:k,textContent:k})));
+el.value=Object.keys(DB).find(k=>new RegExp('(^|_)('+k+'[_ ]?\\d[spdf]|\\d[spdf][_ ]?'+k+')','i').test(base))||'';
+const k=h('select',{},...[1,2,3,4].map(n=>h('option',{textContent:n}))),m=h('input',{type:'checkbox'}),out=h('div');
+const go=h('button',{textContent:'Fit',onclick:()=>{if(!el.value){out.textContent='Choose an element first.';return}out.textContent='Fitting…';
+setTimeout(()=>{count('fit');try{show(out,fit(rows,el.value,+k.value,m.checked,+document.getElementById('shift').value||0),base)}catch(e){out.textContent=e.message}},30)}});
+list.append(h('div',{className:'card'},h('h3',{textContent:f.name}),h('label',{},'Element ',el),h('label',{},'Components ',k),h('label',{},m,' Metallic / asymmetric'),go,out))}};
+</script></body></html>
