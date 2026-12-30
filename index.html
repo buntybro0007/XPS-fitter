@@ -18,6 +18,11 @@ function parse(t){return t.split(/\r?\n/).map(l=>l.trim().split(/[\s,;]+/).slice
 const trap=(y,x)=>y.reduce((s,v,i)=>i?s+(v+y[i-1])*(x[i]-x[i-1])/2:0,0);
 function shirley(x,y){const m=a=>a.reduce((s,v)=>s+v,0)/a.length,lo=m(y.slice(0,5)),hi=m(y.slice(-5));let b=y.map(()=>lo);
 for(let k=0;k<40;k++){let c=0;const q=y.map((v,i)=>{if(i)c+=(Math.max(v-b[i],0)+Math.max(y[i-1]-b[i-1],0))*(x[i]-x[i-1])/2;return c});b=q.map(v=>lo+(hi-lo)*v/(c||1))}return b}
+const ends=y=>{const m=a=>a.reduce((s,v)=>s+v,0)/a.length;return[m(y.slice(0,5)),m(y.slice(-5))]};
+// Tougaard universal loss function T/(1643+T^2)^2, scaled to meet the high binding energy end
+function tougaard(x,y){const[lo,hi]=ends(y),q=x.map((e,i)=>{let s=0;for(let j=1;j<=i;j++){const T=e-x[j];s+=T/(1643+T*T)**2*(y[j]-lo)*(x[j]-x[j-1])}return s}),end=ends(q)[1];return q.map(v=>lo+(hi-lo)*v/(end||1))}
+function linear(x,y){const[lo,hi]=ends(y),n=x.length,a=(x[0]+x[4])/2,b=(x[n-5]+x[n-1])/2;return x.map(e=>lo+(hi-lo)*(e-a)/(b-a))}
+const BG={Shirley:shirley,Tougaard:tougaard,Linear:linear};
 function shape(e,c,w,eta,a){const u=(e-c)/(2*w/(1+Math.exp(-a*(e-c))));return eta/(1+4*u*u)+(1-eta)*Math.exp(-4*Math.LN2*u*u)}
 function peak(x,A,c,w,eta,a){let n=0;for(let i=0;i<=1600;i++)n+=shape(c-40+i*.05,c,w,eta,a)*.05;return x.map(e=>A*shape(e,c,w,eta,a)/n)}
 function solve(M,v){const n=v.length;M=M.map((r,i)=>[...r,v[i]]);for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(M[r][i])>Math.abs(M[p][i]))p=r;[M[i],M[p]]=[M[p],M[i]];for(let r=i+1;r<n;r++){const f=M[r][i]/M[i][i];for(let j=i;j<=n;j++)M[r][j]-=f*M[i][j]}}const s=Array(n);for(let i=n-1;i>=0;i--){let t=M[i][n];for(let j=i+1;j<n;j++)t-=M[i][j]*s[j];s[i]=t/M[i][i]}return s}
@@ -26,23 +31,26 @@ for(let it=0;it<80;it++){const J=p.map((v,i)=>{let h=1e-4*Math.max(Math.abs(v),1
 const H=J.map(a=>J.map(b=>a.reduce((s,v,k)=>s+v*b[k],0))),g=J.map(a=>-a.reduce((s,v,k)=>s+v*r[k],0));let ok=false;
 while(!ok&&mu<1e8){const d=solve(H.map((row,i)=>row.map((v,j)=>i==j?v*(1+mu)+mu*1e-6:v)),g),q=cl(p.map((v,i)=>v+d[i])),rq=res(q),c=ss(rq);
 if(c<cost){ok=true;const small=(cost-c)<1e-6*cost;p=q;r=rq;cost=c;mu/=4;if(small)return p}else mu*=6}if(!ok)break}return p}
-function fit(rows,el,k,metal,shift){const d=DB[el],xs=rows.map(r=>r[0]-shift);
-if(xs[xs.length-1]-xs[0]>100)throw Error('This is a survey scan. Use a high-resolution region.');
-const keep=xs.map((e,i)=>[e,rows[i][1]]).filter(r=>r[0]>=d.ref-8&&r[0]<=d.ref+d.so+10),x=keep.map(r=>r[0]),y=keep.map(r=>r[1]);
-if(x.length<30)throw Error('The file does not cover '+el+' '+d.lv+' near '+d.ref+' eV.');
-const bg=shirley(x,y),net=y.map((v,i)=>v-bg[i]),ratio=d.so?{p:.5,d:2/3,f:.75}[d.lv[1]]:0;
-let start=d.ref,best=-Infinity;x.forEach((e,i)=>{if(e>=d.ref-2&&e<=d.ref+8&&net[i]>best){best=net[i];start=e}});
-const top=Math.max(...net,1)*4;let p=[],lo=[],hi=[];
-for(let i=0;i<k;i++){p.push(top/2,start+i*1.8,1.5,.3,metal?.2:0);lo.push(0,d.ref-3,.4,0,0);hi.push(top*20,d.ref+10,6,1,metal?1.5:0)}
+const win=i=>[DB[i.el].ref-8,DB[i.el].ref+DB[i.el].so+10];
+function groups(items){const out=[];[...items].sort((a,b)=>win(a)[0]-win(b)[0]).forEach(i=>{const g=out[out.length-1];if(g&&win(i)[0]<g.hi){g.items.push(i);g.hi=Math.max(g.hi,win(i)[1])}else out.push({items:[i],hi:win(i)[1]})});return out.map(g=>g.items)}
+function fit(rows,items,shift,type='Shirley'){const a=Math.min(...items.map(i=>win(i)[0])),b=Math.max(...items.map(i=>win(i)[1])),joint=items.length>1,label=items.map(i=>i.el+' '+DB[i.el].lv).join(' + ');
+const keep=rows.map(r=>[r[0]-shift,r[1]]).filter(r=>r[0]>=a&&r[0]<=b),x=keep.map(r=>r[0]),y=keep.map(r=>r[1]);
+if(x.length<30)throw Error('The file does not cover '+label+' in enough detail.');
+if((x[x.length-1]-x[0])/(x.length-1)>0.5)throw Error(label+': step is too coarse (survey scan). Use a high-resolution region.');
+for(const i of items){const d=DB[i.el];if(!x.some(e=>Math.abs(e-d.ref)<3))throw Error('The file does not cover '+i.el+' '+d.lv+' near '+d.ref+' eV.')}
+const bg=BG[type](x,y),net=y.map((v,i)=>v-bg[i]),top=Math.max(...net,1)*4;let p=[],lo=[],hi=[];
+const specs=items.map(it=>{const d=DB[it.el],ratio=d.so?{p:.5,d:2/3,f:.75}[d.lv[1]]:0,at=p.length;
+let start=d.ref,best=-Infinity;x.forEach((e,i)=>{if(!joint&&e>=d.ref-2&&e<=d.ref+8&&net[i]>best){best=net[i];start=e}});
+for(let i=0;i<it.k;i++){p.push(top/2,start+i*1.8,1.5,.3,it.metal?.2:0);lo.push(0,d.ref-(joint?1.5:3),.4,0,0);hi.push(top*20,d.ref+(joint?3:10),joint?3.5:6,1,it.metal?1.5:0)}
 if(ratio){const big=d.so>1.5;p.push(big?1.1:1,d.so);lo.push(big?.8:1,big?d.so-.4:d.so);hi.push(big?2:1,big?d.so+.4:d.so)}
-const names={p:['3/2','1/2'],d:['5/2','3/2'],f:['7/2','5/2']}[d.lv[1]];
-const build=q=>{const out=[];for(let i=0;i<k;i++){const[A,c,w,eta,a]=q.slice(5*i,5*i+5);const add=(t,A,c,w)=>out.push({name:el+' '+d.lv+t+' #'+(i+1),A,c,w,eta,a,y:peak(x,A,c,w,eta,a)});
-add(ratio?names[0]:'',A,c,w);if(ratio)add(names[1],A*ratio,c+q[q.length-1],w*q[q.length-2])}return out};
+return{el:it.el,d,k:it.k,ratio,at,names:{p:['3/2','1/2'],d:['5/2','3/2'],f:['7/2','5/2']}[d.lv[1]]}});
+const build=q=>{const out=[];specs.forEach(sp=>{const{el,d,ratio,names,at}=sp,end=at+5*sp.k;for(let i=0;i<sp.k;i++){const[A,c,w,eta,a]=q.slice(at+5*i,at+5*i+5);const add=(t,A,c,w)=>out.push({el,name:el+' '+d.lv+t+' #'+(i+1),A,c,w,eta,a,y:peak(x,A,c,w,eta,a)});
+add(ratio?names[0]:'',A,c,w);if(ratio)add(names[1],A*ratio,c+q[end+1],w*q[end])}});return out};
 const res=q=>{const cs=build(q);return x.map((e,i)=>(net[i]-cs.reduce((s,c)=>s+c.y[i],0))/Math.sqrt(Math.max(y[i],1)))};
-const comps=build(lm(res,p,lo,hi)),total=x.map((e,i)=>comps.reduce((s,c)=>s+c.y[i],0)),area=comps.reduce((s,c)=>s+c.A,0);
-comps.forEach(c=>{const g=Array.from({length:4001},(_,i)=>c.c-20+i*.01),v=peak(g,c.A,c.c,c.w,c.eta,c.a),m=Math.max(...v),h=g.filter((_,i)=>v[i]>=m/2);c.pos=g[v.indexOf(m)];c.fwhm=h[h.length-1]-h[0];c.height=m;c.pct=100*c.A/area});
+const comps=build(lm(res,p,lo,hi)),total=x.map((e,i)=>comps.reduce((s,c)=>s+c.y[i],0)),area=el=>comps.reduce((s,c)=>s+(c.el==el?c.A:0),0);
+comps.forEach(c=>{const g=Array.from({length:4001},(_,i)=>c.c-20+i*.01),v=peak(g,c.A,c.c,c.w,c.eta,c.a),m=Math.max(...v),h=g.filter((_,i)=>v[i]>=m/2);c.pos=g[v.indexOf(m)];c.fwhm=h[h.length-1]-h[0];c.height=m;c.pct=100*c.A/area(c.el)});
 const R=100*net.reduce((s,v,i)=>s+Math.abs(v-total[i]),0)/net.reduce((s,v)=>s+Math.max(v,0),0);
-return{x,y,bg,total,comps,R,el,lv:d.lv,shift}}
+return{x,y,bg,total,comps,R,label,type,tag:items.map(i=>i.el).join('-'),shift}}
 
 const COUNTER_URL='https://script.google.com/macros/s/AKfycbyLHXr-GQbFwSw3wrSviEVv4vuGllD2-k0vxjmA-XUsPkrc6pXbN_tTDIm6VBCAOeWi_w/exec';
 function count(event){try{if(!COUNTER_URL.startsWith('https://'))return;let id;try{id=localStorage.getItem('xpsId');if(!id){id=Math.random().toString(36).slice(2,12);localStorage.setItem('xpsId',id)}}catch(e){id='anon'}
@@ -65,19 +73,25 @@ const HEAD=['Peak','Position (eV)','FWHM (eV)','Height','Area','Area %','Lorentz
 const table=r=>r.comps.map(c=>[c.name,+c.pos.toFixed(2),+c.fwhm.toFixed(2),Math.round(c.height),Math.round(c.A),+c.pct.toFixed(1),+(100*c.eta).toFixed(0),+(100-100*c.eta).toFixed(0),+c.a.toFixed(2)]);
 const data=r=>[['BE (eV)','Raw','Background','Fit','Residual',...r.comps.map(c=>c.name+' + background')],...r.x.map((e,i)=>[e,r.y[i],r.bg[i],r.bg[i]+r.total[i],r.y[i]-r.bg[i]-r.total[i],...r.comps.map(c=>r.bg[i]+c.y[i])])];
 async function save(filename,d,msg){try{await dl.save({filename,data:d});msg.textContent=''}catch(e){msg.textContent='Not saved. Try again, or use the copy box.'}}
-async function show(out,r,base){await ready;out.textContent='';const cv=h('canvas');draw(cv,r,base+'  '+r.el+' '+r.lv+'  (residual '+r.R.toFixed(1)+' %)');
+async function show(out,r,base){await ready;out.textContent='';const cv=h('canvas');draw(cv,r,base+'  '+r.label+'  '+r.type+' background  (residual '+r.R.toFixed(1)+' %)');
 const t=h('table');[HEAD,...table(r)].forEach((row,i)=>t.append(h('tr',{},...row.map(v=>h(i?'td':'th',{textContent:v})))));
 out.append(cv,h('div',{className:'wide'},t));const msg=h('p');
-if(dl){out.append(h('button',{textContent:'Save Excel',onclick:()=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([HEAD,...table(r),['Fit residual %',r.R],['Shift subtracted (eV)',r.shift]]),'Parameters');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data(r)),'Data');save(base+'_'+r.el+'_fit.xlsx',new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})]),msg)}}),
-h('button',{textContent:'Save graph',onclick:()=>cv.toBlob(b=>save(base+'_'+r.el+'_fit.png',b,msg))}))}
+if(dl){out.append(h('button',{textContent:'Save Excel',onclick:()=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([HEAD,...table(r),['Fit residual %',r.R],['Shift subtracted (eV)',r.shift],['Background',r.type]]),'Parameters');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data(r)),'Data');save(base+'_'+r.tag+'_fit.xlsx',new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})]),msg)}}),
+h('button',{textContent:'Save graph',onclick:()=>cv.toBlob(b=>save(base+'_'+r.tag+'_fit.png',b,msg))}))}
 const box=h('textarea',{readOnly:true,value:[HEAD,...table(r),[],...data(r)].map(a=>a.join('\t')).join('\n')});
 out.append(h('details',{},h('summary',{textContent:'Copy data (paste into Excel or Origin)'}),box),msg)}
 document.getElementById('files').onchange=async ev=>{const list=document.getElementById('list');list.textContent='';
 for(const f of ev.target.files){const rows=parse(await f.text()),base=f.name.replace(/\.[^.]+$/,'');
-const el=h('select',{},h('option',{value:'',textContent:'choose'}),...Object.keys(DB).map(k=>h('option',{value:k,textContent:k})));
-el.value=Object.keys(DB).find(k=>new RegExp('(^|_)('+k+'[_ ]?\\d[spdf]|\\d[spdf][_ ]?'+k+')','i').test(base))||'';
-const k=h('select',{},...[1,2,3,4].map(n=>h('option',{textContent:n}))),m=h('input',{type:'checkbox'}),out=h('div');
-const go=h('button',{textContent:'Fit',onclick:()=>{if(!el.value){out.textContent='Choose an element first.';return}out.textContent='Fitting…';
-setTimeout(()=>{count('fit');try{show(out,fit(rows,el.value,+k.value,m.checked,+document.getElementById('shift').value||0),base)}catch(e){out.textContent=e.message}},30)}});
-list.append(h('div',{className:'card'},h('h3',{textContent:f.name}),h('label',{},'Element ',el),h('label',{},'Components ',k),h('label',{},m,' Metallic / asymmetric'),go,out))}};
+const rowsBox=h('div'),out=h('div'),picks=[];
+const addRow=guess=>{const el=h('select',{},h('option',{value:'',textContent:'choose'}),...Object.keys(DB).map(k=>h('option',{value:k,textContent:k})));el.value=guess||'';
+const k=h('select',{},...[1,2,3,4].map(n=>h('option',{textContent:n}))),m=h('input',{type:'checkbox'}),pick={el,k,m};picks.push(pick);
+const row=h('div',{},h('label',{},'Element ',el),h('label',{},'Components ',k),h('label',{},m,' Metallic / asymmetric'));
+if(picks.length>1)row.append(h('button',{textContent:'Remove',onclick:()=>{picks.splice(picks.indexOf(pick),1);row.remove()}}));rowsBox.append(row)};
+addRow(Object.keys(DB).find(k=>new RegExp('(^|_)('+k+'[_ ]?\\d[spdf]|\\d[spdf][_ ]?'+k+')','i').test(base)));
+const back=h('select',{},...Object.keys(BG).map(n=>h('option',{textContent:n})));
+const go=h('button',{textContent:'Fit',onclick:()=>{const items=picks.filter(q=>q.el.value).map(q=>({el:q.el.value,k:+q.k.value,metal:q.m.checked}));
+if(!items.length){out.textContent='Choose an element first.';return}if(new Set(items.map(i=>i.el)).size<items.length){out.textContent='Each element can be added only once. Use Components for more peaks.';return}
+out.textContent='Fitting…';setTimeout(()=>{count('fit');out.textContent='';const shift=+document.getElementById('shift').value||0;
+for(const g of groups(items)){const part=h('div');out.append(part);try{show(part,fit(rows,g,shift,back.value),base)}catch(e){part.textContent=e.message}}},30)}});
+list.append(h('div',{className:'card'},h('h3',{textContent:f.name}),rowsBox,h('button',{textContent:'+ Add element',onclick:()=>addRow()}),h('label',{},'Background ',back),go,out))}};
 </script></body></html>
