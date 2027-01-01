@@ -8,7 +8,20 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0}
 input,select,button,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
 button{border-color:var(--acc);color:var(--acc);cursor:pointer;margin:4px 6px 4px 0}label{display:inline-block;margin:4px 12px 4px 0}
-canvas{width:100%;background:#fff;border-radius:6px}.wide{overflow-x:auto}td,th{border-bottom:1px solid var(--line);padding:4px 10px;text-align:right;white-space:nowrap}textarea{width:100%;box-sizing:border-box;height:120px}</style></head><body><main>
+canvas{width:100%;background:#fff;border-radius:6px}.wide{overflow-x:auto}td,th{border-bottom:1px solid var(--line);padding:4px 10px;text-align:right;white-space:nowrap}textarea{width:100%;box-sizing:border-box;height:120px}</style>
+<style>
+:root:root:root{--bg:#08111f;--card:#0e1b30;--ink:#e6eefc;--fg:#e6eefc;--mut:#a9bbd6;--line:#2a436b;--acc:#7dd3fc;--dot:#7dd3fc;--fit:#fdba74;--s:#fb923c;--a:#4ade80;color-scheme:dark}
+body{min-height:100vh;color:#e6eefc;background-color:#08111f;background-image:radial-gradient(ellipse at 50% 0,#17365f 0,transparent 65%),linear-gradient(#7dd3fc12 1px,transparent 1px),linear-gradient(90deg,#7dd3fc12 1px,transparent 1px);background-size:100% 100%,32px 32px,32px 32px}
+h1{font:600 clamp(1.7rem,5vw,2.5rem)/1.2 Georgia,serif;border-bottom:2px solid #7dd3fc;padding-bottom:10px}
+h2,h3{font-family:Georgia,serif;color:#7dd3fc}
+.card,section,#drop{background:#0e1b30e6;border-color:#2a436b;border-radius:10px}
+button{border:1px solid #7dd3fc;color:#7dd3fc;border-radius:6px;cursor:pointer}
+button:hover{background:#7dd3fc;color:#08111f}
+th{color:#7dd3fc}
+.home{display:inline-block;margin:8px 0;color:#7dd3fc;text-decoration:none}
+</style>
+</head><body><main>
+<a class="home" href="https://buntybro0007.github.io/fitting-tools/">← All tools</a>
 <h1>XPS Peak Fitter</h1><p>Al Kα data. Upload high-resolution files with two columns first: binding energy (eV) and counts. Files are processed in your browser and are not uploaded anywhere. Visits and fit clicks are counted using a random browser ID.</p>
 <div class="card"><input type="file" id="files" multiple accept=".xy,.txt,.csv"> <label>Charge correction to subtract (eV) <input id="shift" type="number" step="0.1" value="0" style="width:80px"></label></div>
 <div id="list"></div><p><small>Fits are a starting point: check every graph. Table energies are approximate; verify with NIST. Multiplet spectra and overlapping peaks need custom models.</small></p></main>
