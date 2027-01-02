@@ -22,7 +22,19 @@ th{color:#7dd3fc}
 </style>
 </head><body><main>
 <a class="home" href="https://buntybro0007.github.io/fitting-tools/">← All tools</a>
-<h1>XPS Peak Fitter</h1><p>Al Kα data. Upload high-resolution files with two columns first: binding energy (eV) and counts. Files are processed in your browser and are not uploaded anywhere. Visits and fit clicks are counted using a random browser ID.</p>
+<h1>XPS Peak Fitter</h1>
+<p><strong>Visitor count:</strong> <img id="hits" alt="loading" style="vertical-align:middle"> <span id="cnote"></span></p>
+<script>
+{
+  const img=document.getElementById('hits'),note=document.getElementById('cnote');
+  const fail=t=>{img.hidden=true;note.textContent=t;};
+  if(location.protocol.startsWith('http')){
+    const path=(location.host+location.pathname).replace(/index\.html$/,'').replace(/\/$/,'');
+    img.onerror=()=>fail('unavailable');
+    img.src='https://hits.sh/'+path+'.svg?label=visits';
+  }else fail('appears once the page is online');
+}
+</script><p>Al Kα data. Upload high-resolution files with two columns first: binding energy (eV) and counts. Files are processed in your browser and are not uploaded anywhere. Visits and fit clicks are counted using a random browser ID.</p>
 <div class="card"><input type="file" id="files" multiple accept=".xy,.txt,.csv"> <label>Charge correction to subtract (eV) <input id="shift" type="number" step="0.1" value="0" style="width:80px"></label></div>
 <div id="list"></div><p><small>Fits are a starting point: check every graph. Table energies are approximate; verify with NIST. Multiplet spectra and overlapping peaks need custom models.</small></p></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><script>
